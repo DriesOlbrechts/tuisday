@@ -1,16 +1,44 @@
-import { createCliRenderer, TextAttributes } from "@opentui/core";
-import { createRoot } from "@opentui/react";
+import { createCliRenderer } from "@opentui/core";
+import { createRoot, useKeyboard } from "@opentui/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { ModalProvider } from "./contexts/modal/ModalProvider";
+import { PagesProvider } from "./contexts/pages/PagesProvider";
+import { BoardProvider } from "./contexts/board/Boardprovider";
+import { BoardFiltersProvider } from "./contexts/board/BoardFiltersProvider";
+import Router from "./pages/Router";
+import ENV from "./utils/env";
+import Layout from "./components/Layout";
+
+const queryClient = new QueryClient();
+const renderer = await createCliRenderer();
 
 function App() {
+  useKeyboard((key) => {
+    if (key.ctrl && key.name === "t") {
+      if (ENV.NODE_ENV === "development") {
+        if (renderer.console.visible) {
+          renderer.console.hide();
+        } else {
+          renderer.console.show();
+        }
+      }
+    }
+  });
   return (
-    <box alignItems="center" justifyContent="center" flexGrow={1}>
-      <box justifyContent="center" alignItems="flex-end">
-        <ascii-font font="tiny" text="OpenTUI" />
-        <text attributes={TextAttributes.DIM}>What will you build?</text>
-      </box>
-    </box>
+    <>
+      <QueryClientProvider client={queryClient}>
+        <ModalProvider>
+          <PagesProvider>
+            <BoardProvider>
+              <BoardFiltersProvider>
+                <Router />
+              </BoardFiltersProvider>
+            </BoardProvider>
+          </PagesProvider>
+        </ModalProvider>
+      </QueryClientProvider>
+    </>
   );
 }
 
-const renderer = await createCliRenderer();
 createRoot(renderer).render(<App />);
