@@ -1,12 +1,15 @@
-import useMondayBoards from "../hooks/useMondayBoards";
-import { useMemo, useState } from "react";
 import Fuse from "fuse.js";
+import useMondayBoards from "../hooks/useMondayBoards";
+import { useMemo, useRef, useState } from "react";
 import { useBoard } from "../contexts/board/BoardContext";
 import { usePages } from "../contexts/pages/PagesContext";
-import { type Board } from "../hooks/useMondayBoard";
-import { useInputCtx } from "../contexts/input/inputContext";
+import type { Board } from "../types/monday";
+import { useInputCtx } from "../contexts/input/InputContext";
 import { useKeyboard } from "@opentui/react";
-import { RGBA } from "@opentui/core";
+import { getTheme } from "../utils/theme";
+import type { SelectRenderable } from "@opentui/core";
+
+const theme = getTheme();
 
 const fuzeOptions = {
   includeScore: true,
@@ -20,6 +23,7 @@ type BoardSelectorProps = {
 const BoardsSelector = ({ closeModal }: BoardSelectorProps) => {
   const [filter, setFilter] = useState("");
   const [inputEnabled, setInputEnabled] = useState(false);
+  const selectRef = useRef<SelectRenderable>(null);
 
   const boards = useMondayBoards();
 
@@ -53,12 +57,24 @@ const BoardsSelector = ({ closeModal }: BoardSelectorProps) => {
   }, [boards.data, filter]);
 
   useKeyboard((key) => {
-    if (key.name === "/") {
-      setInputEnabled(true);
-      inputContext.setLockKeybinds?.(true);
-    } else if (key.name === "escape") {
-      setInputEnabled(false);
-      inputContext.setLockKeybinds?.(false);
+    switch (key.name) {
+      case "/":
+        setInputEnabled(true);
+        inputContext.setLockKeybinds?.(true);
+        break;
+      case "escape":
+        setInputEnabled(false);
+        inputContext.setLockKeybinds?.(false);
+        break;
+      case "up":
+        selectRef.current?.moveUp();
+        break;
+      case "down":
+        selectRef.current?.moveDown();
+        break;
+      case "return":
+        selectRef.current?.selectCurrent();
+        break;
     }
   });
 
@@ -71,23 +87,27 @@ const BoardsSelector = ({ closeModal }: BoardSelectorProps) => {
         justifyContent="center"
       >
         {boards.status === "pending" ? (
-          <text fg={"#00FF00"}>fetching monday...</text>
+          <text fg={theme.secondary}>fetching monday...</text>
         ) : (
-          <text fg={"#FF0000"}>Failed to fetch monday data</text>
+          <text fg={theme.error}>Failed to fetch monday data</text>
         )}
       </box>
     );
   }
 
   return (
-    <box flexDirection="column" gap={4} flexGrow={1}>
+    <box flexDirection="column" flexGrow={1}>
       <box flexDirection="column" flexGrow={1}>
         <select
+          ref={selectRef}
           backgroundColor={"transparent"}
-          textColor={"#000"}
+          textColor={theme.fg}
           focusedBackgroundColor={"transparent"}
-          focusedTextColor={"#000"}
-          height={"100%"}
+          focusedTextColor={theme.fg}
+          selectedBackgroundColor={theme.primary}
+          selectedTextColor={"#fff"}
+          showDescription={false}
+          flexGrow={1}
           options={options}
           focused={!inputEnabled}
           onSelect={(_, option) => {
@@ -98,12 +118,13 @@ const BoardsSelector = ({ closeModal }: BoardSelectorProps) => {
           }}
         />
       </box>
-      <box flexDirection="row" height={1}>
+      <box flexDirection="row" borderStyle="rounded" borderColor={theme.fg}>
         <input
+          placeholder={inputEnabled ? "[ESC] to exit" : "[/] to enter"}
           width={"100%"}
-          cursorColor={"#000"}
-          placeholderColor={"#000"}
-          textColor={"#000"}
+          cursorColor={theme.fg}
+          placeholderColor={theme.dimmed}
+          textColor={theme.fg}
           onInput={(e) => {
             setFilter(e);
           }}

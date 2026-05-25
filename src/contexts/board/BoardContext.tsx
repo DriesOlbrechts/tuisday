@@ -1,5 +1,5 @@
 import { createContext, use } from "react";
-import type { Item } from "../../hooks/useMondayBoard";
+import type { Item } from "../../types/monday";
 
 export type Board = {
   id?: string;
@@ -15,6 +15,8 @@ type BoardValue = {
   setCurrentPage?: React.Dispatch<React.SetStateAction<number | undefined>>;
   selectedItem?: Item;
   setSelectedItem?: React.Dispatch<React.SetStateAction<Item | undefined>>;
+  formFocused?: boolean;
+  setFormFocused?: React.Dispatch<React.SetStateAction<boolean>>;
 };
 
 export const BoardContext = createContext<BoardValue>({});

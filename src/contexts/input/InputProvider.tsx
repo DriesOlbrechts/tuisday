@@ -1,5 +1,5 @@
 import { type PropsWithChildren, useMemo, useState } from "react";
-import { InputContext } from "./inputContext";
+import { InputContext } from "./InputContext";
 
 export const InputCtxProvider = ({ children }: PropsWithChildren) => {
   const [lockKeybinds, setLockKeybinds] = useState<boolean>(false);

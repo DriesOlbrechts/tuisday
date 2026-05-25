@@ -29,7 +29,7 @@ const useMondayBoards = () => {
       queryFn: getBoards,
       select: (data) => {
         if (!data.data) return undefined;
-        return data.data.boards.filter((item: any) => {
+        return data.data.boards.filter((item) => {
           return !(item.name as string).startsWith("Subitems");
         });
       },

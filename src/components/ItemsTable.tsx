@@ -13,119 +13,17 @@ import {
 import type { Item, ColumnType } from "../hooks/useMondayBoard";
 import { useBoard } from "../contexts/board/BoardContext";
 import { useBoardFilters } from "../contexts/board/BoardFiltersContext";
-import { useModal } from "../contexts/modal/ModalContext";
+import { useInputCtx } from "../contexts/input/InputContext";
 import { useKeyboard } from "@opentui/react";
-import type { CreatedDateFilterValue } from "./Header";
 import { getTheme } from "../utils/theme";
+import {
+  getStatusHex,
+  getColumnText,
+  getColumnFlex,
+} from "../utils/tableHelpers";
+import { useFilteredItems } from "../hooks/useFilteredItems";
 
 const theme = getTheme();
-
-const getColumnFlex = (id: string) => (id === "name" ? 3 : 1);
-
-const getStatusHex = (row: Item, columnTitle: string): string | undefined => {
-  const cv = row.column_values.find((v) => v.column?.title === columnTitle);
-  if (!cv || cv.type !== "status") return theme.fg;
-  const label = cv.label ?? cv.text;
-  return cv.column.settings?.labels.find((l) => l.label === label)?.hex;
-};
-
-// shorten long strings
-const ellipsize = (s: string, max = 80): string =>
-  s.length > max ? s.slice(0, max - 1) + "…" : s;
-
-// get display text for a column value on an item
-const getColumnText = (row: Item, columnTitle: string): string => {
-  const cv = row.column_values.find((v) => v.column?.title === columnTitle);
-  if (!cv) return "";
-
-  if (cv.type === "file") return "";
-
-  if (cv.text) return ellipsize(cv.text);
-  if (cv.label) return ellipsize(cv.label);
-
-  // Fallback: try to parse JSON in value, pick useful fields, or ellipsize
-  if (cv.value) {
-    try {
-      const parsed = JSON.parse(cv.value);
-
-      if (Array.isArray(parsed)) {
-        // Try to join common display fields from array entries
-        const parts = parsed
-          .map((e) => e?.text ?? e?.label ?? e?.name ?? e?.title ?? e?.value)
-          .filter(Boolean);
-        if (parts.length) return ellipsize(parts.join(", "));
-        return `Items: ${parsed.length}`;
-      }
-
-      if (typeof parsed === "object" && parsed) {
-        const fields = [
-          "display_value",
-          "text",
-          "label",
-          "title",
-          "name",
-          "value",
-        ];
-        for (const key of fields) {
-          if (parsed[key] != null) return ellipsize(String(parsed[key]));
-        }
-        // As a last resort, show a compact string
-        return ellipsize(JSON.stringify(parsed));
-      }
-
-      return ellipsize(String(parsed));
-    } catch {
-      return ellipsize(String(cv.value));
-    }
-  }
-
-  return "";
-};
-
-const getSprintNames = (row: Item): string[] => {
-  const rel = row.column_values.find(
-    (v) =>
-      v.type === "board_relation" &&
-      v.column?.title?.toLowerCase() === "sprint",
-  );
-  if (rel?.type !== "board_relation") return [];
-  const names = rel?.linked_items?.map((li) => li?.name).filter(Boolean) ?? [];
-  return names;
-};
-
-// Helper to check if an item was created within a date range
-const isCreatedWithin = (
-  item: Item,
-  filter: CreatedDateFilterValue,
-): boolean => {
-  if (filter === "all" || !item.created_at) return true;
-
-  const createdDate = new Date(item.created_at);
-  const now = new Date();
-
-  switch (filter) {
-    case "today": {
-      const startOfDay = new Date(
-        now.getFullYear(),
-        now.getMonth(),
-        now.getDate(),
-      );
-      return createdDate >= startOfDay;
-    }
-    case "week": {
-      const startOfWeek = new Date(now);
-      startOfWeek.setDate(now.getDate() - now.getDay());
-      startOfWeek.setHours(0, 0, 0, 0);
-      return createdDate >= startOfWeek;
-    }
-    case "month": {
-      const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
-      return createdDate >= startOfMonth;
-    }
-    default:
-      return true;
-  }
-};
 
 const ItemsTable = ({
   measurements,
@@ -135,40 +33,20 @@ const ItemsTable = ({
   const boardquery = useMondayBoard();
   const boardContext = useBoard();
   const filtersContext = useBoardFilters();
-  const { isModalOpen } = useModal();
+  const { lockKeybinds } = useInputCtx();
 
-  const board = boardquery.data?.data.boards[0];
-  const data: Item[] = board?.items_page.items ?? [];
+  const [pagination, setPagination] = useState<PaginationState>({
+    pageIndex: 0,
+    pageSize: 30,
+  });
 
-  const filteredData = useMemo(() => {
-    let result = data;
+  const board = useMemo(() => {
+    return boardquery.data;
+  }, [boardquery]);
 
-    // Apply sprint filter
-    const sprintFilter = filtersContext.filters?.find((f) => f.id === "sprint");
-    const target = sprintFilter?.value
-      ? String(sprintFilter.value).toLowerCase()
-      : undefined;
+  const data: Item[] = useMemo(() => board?.items_page.items ?? [], [board]);
 
-    if (target) {
-      result = result.filter((item) =>
-        getSprintNames(item).some((n) => n.toLowerCase() === target),
-      );
-    }
-
-    // Apply creation date filter
-    const createdDateFilter = filtersContext.filters?.find(
-      (f) => f.id === "createdDate",
-    );
-    const createdDateValue = createdDateFilter?.value as
-      | CreatedDateFilterValue
-      | undefined;
-
-    if (createdDateValue && createdDateValue !== "all") {
-      result = result.filter((item) => isCreatedWithin(item, createdDateValue));
-    }
-
-    return result;
-  }, [data, filtersContext.filters]);
+  const filteredData = useFilteredItems(data);
 
   // Build a title->type map from the data to filter excluded types
   const typeByTitle = useMemo(() => {
@@ -198,13 +76,13 @@ const ItemsTable = ({
     const excludedTitles = new Set(["name", "sub tasks"]); // exclude by title
     const titles =
       board?.columns
-        ?.map((c) => c.title)
+        ?.map((col) => col.title)
         .filter(Boolean)
-        .filter((title, idx, arr) => arr.indexOf(title) === idx) // dedupe
+        .filter((title, index, allTitles) => allTitles.indexOf(title) === index) // dedupe
         .filter((title) => !excludedTitles.has(title.toLowerCase()))
         .filter((title) => {
-          const t = typeByTitle.get(title);
-          return t ? !excluded.has(t) : true;
+          const colType = typeByTitle.get(title);
+          return colType ? !excluded.has(colType) : true;
         }) ?? [];
 
     const maxDynamic = Math.max(0, 5 - base.length); // total max 5
@@ -221,11 +99,6 @@ const ItemsTable = ({
     return [...base, ...dynamic];
   }, [board?.columns, typeByTitle]);
 
-  const [pagination, setPagination] = useState<PaginationState>({
-    pageIndex: 0,
-    pageSize: 30,
-  });
-
   useEffect(() => {
     setPagination({
       pageIndex: boardContext?.currentPage || 0,
@@ -235,9 +108,7 @@ const ItemsTable = ({
   }, [measurements]);
 
   const filters = useMemo(() => {
-    return filtersContext.filters?.filter(
-      (f) => f.id !== "sprint" && f.id !== "createdDate",
-    );
+    return filtersContext.filters?.filter((filter) => filter.id === "name");
   }, [filtersContext.filters]);
 
   const table = useReactTable({
@@ -262,17 +133,12 @@ const ItemsTable = ({
   });
 
   useEffect(() => {
-    boardContext.setCurrentPage?.(pagination.pageIndex);
+    boardContext.setCurrentPage?.(pagination.pageIndex + 1);
   }, [pagination.pageIndex]);
 
-  useEffect(
-    () => {
-      boardContext.setTotalPages?.(table.getPageCount());
-    },
-    [
-      /*filteredData*/
-    ],
-  );
+  useEffect(() => {
+    boardContext.setTotalPages?.(table.getPageCount());
+  }, [filteredData]);
 
   const colCount = Math.max(1, table.getVisibleLeafColumns().length);
   const colWidth = Math.max(
@@ -288,7 +154,9 @@ const ItemsTable = ({
     if (rows.length === 0) {
       setActiveIndex(0);
     } else {
-      setActiveIndex((idx) => Math.max(0, Math.min(idx, rows.length - 1)));
+      setActiveIndex((currentIndex) =>
+        Math.max(0, Math.min(currentIndex, rows.length - 1)),
+      );
     }
   }, [rows.length]);
 
@@ -302,9 +170,12 @@ const ItemsTable = ({
     boardContext.setSelectedItem?.(row.original);
   }, [activeIndex, rows, boardContext]);
 
-  // Arrow key navigation - disabled when modal is open
+  // Arrow key navigation - disabled when modal is open, form is focused, or keybinds are locked
   useKeyboard((key) => {
     if (rows.length === 0) return;
+    if (boardContext.formFocused) return; // form mode: hand off all keys to ItemDetails
+    if (lockKeybinds) return; // another component has locked input (e.g. dropdown open)
+
     if (key.name === "up") {
       setActiveIndex((prev) => (prev - 1 + rows.length) % rows.length);
     } else if (key.name === "down") {
@@ -319,13 +190,23 @@ const ItemsTable = ({
         setActiveIndex(0);
         table.previousPage();
       }
+    } else if (key.name === "return") {
+      // Enter: activate form mode for the selected item
+      if (boardContext.selectedItem) {
+        boardContext.setFormFocused?.(true);
+      }
     }
   });
 
   if (boardquery.status === "pending") {
     return (
-      <box>
-        <text fg={"#00FF44"}>Loading board…</text>
+      <box
+        width={"100%"}
+        height={"100%"}
+        justifyContent="center"
+        alignItems="center"
+      >
+        <text fg={theme.secondary}>Fetching board from monday…</text>
       </box>
     );
   }

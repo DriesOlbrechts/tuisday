@@ -1,25 +1,28 @@
-import { type Duration, type Item } from "../hooks/useMondayBoard";
+import { type Duration, type Item } from "../types/monday";
 
 const collectSprints = (items: Item[]) => {
-  const sprints = items.map((item) => {
-    return item.column_values.find((i) => {
+  const sprintColumnValues = items.map((item) => {
+    return item.column_values.find((columnValue) => {
       return (
-        i.type === "board_relation" && i.column.title.toLowerCase() === "sprint"
+        columnValue.type === "board_relation" &&
+        columnValue.column.title.toLowerCase() === "sprint"
       );
     });
   });
 
-  const sprintObjects = sprints.map((sprint) => {
-    if (sprint?.type !== "board_relation") return;
-    const sprintValue = sprint.linked_items?.map((item) => {
+  const sprintObjects = sprintColumnValues.map((sprintColumn) => {
+    if (sprintColumn?.type !== "board_relation") return;
+    const linkedSprintItems = sprintColumn.linked_items?.map((linkedItem) => {
       return {
-        name: item.name,
-        duration: item.column_values?.filter(
-          (value) => value.from && value.to,
+        name: linkedItem.name,
+        duration: linkedItem.column_values?.filter(
+          (cv) => cv.from && cv.to,
         )[0],
       };
     });
-    return sprintValue?.find((value) => value.name && value.duration);
+    return linkedSprintItems?.find(
+      (candidate) => candidate.name && candidate.duration,
+    );
   });
 
   return sprintObjects;
@@ -28,20 +31,13 @@ const collectSprints = (items: Item[]) => {
 const findActiveSprint = (
   sprints?: ({ name: string; duration: Duration | undefined } | undefined)[],
 ) => {
-  const active = sprints?.find((sprint) => {
-    if (!sprint?.duration?.from || !sprint.duration.to) return;
+  return sprints?.find((sprint) => {
+    if (!sprint?.duration?.from || !sprint.duration.to) return false;
     const fromTimestamp = new Date(sprint.duration.from).getTime();
     const toTimestamp = new Date(sprint.duration.to).getTime();
     const now = Date.now();
-
-    const isBetween = fromTimestamp < now && now < toTimestamp;
-
-    if (!isBetween) {
-      return false;
-    }
-    return true;
+    return fromTimestamp < now && now < toTimestamp;
   });
-  return active;
 };
 
 export { collectSprints, findActiveSprint };

@@ -1,10 +1,20 @@
 {
-  "name": "my-opentui-project",
-  "module": "src/index.tsx",
+  "name": "tuisday",
+  "version": "0.1.0",
+  "description": "Terminal UI for Monday.com",
   "type": "module",
-  "private": true,
+  "module": "src/index.tsx",
+  "bin": {
+    "tuisday": "./dist/cli.js"
+  },
+  "files": [
+    "dist"
+  ],
   "scripts": {
-    "dev": "bun run --watch src/index.tsx"
+    "dev": "bun run --watch src/index.tsx",
+    "build": "bun build src/cli.tsx --outdir dist",
+    "compile": "bun build --compile src/cli.tsx --outfile tuisday",
+    "prepublishOnly": "bun run build"
   },
   "devDependencies": {
     "@types/bun": "latest",
@@ -14,8 +24,9 @@
     "typescript": "^5"
   },
   "dependencies": {
-    "@opentui/core": "^0.1.80",
-    "@opentui/react": "^0.1.80",
+    "@opentui/core": "^0.2.15",
+    "@opentui/react": "^0.2.15",
+    "@tanstack/react-form": "^1.28.3",
     "@tanstack/react-query": "^5.90.21",
     "@tanstack/react-table": "^8.21.3",
     "dotenv": "^17.3.1",
